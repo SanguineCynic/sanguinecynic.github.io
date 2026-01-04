@@ -1,52 +1,131 @@
 ---
 layout: single
-title: "Notes for Asterisk Installation"
+title: "Asterisk Installation and Setup"
 date: 2026-01-03
 classes: wide
 tags:
   - asterisk
   - installation
+  - beginner
 ---
 
-# Notes for installation
+# Installing Asterisk 22 from Source on Ubuntu Server 24.04 LTS
 
-1.  These notes are valid for asterisk 22
-2.  Install only in the home directory of Linux (e.g. `/home/user1`), do not use the WSL `/mnt/c/...` as this can cause permission and absolute path issues. Take care not to use `/root/`.
-3.  Some of the steps, such as the download, can be done graphically like through a web browser, but for the purpose of having a smaller footprint that's very easy to spin up for practice purposes, this guide is done in a headless Ubuntu Server 24.04-LTS VM running in WSL.
-4.  WSL presents a different set of challenges from hypervisors like VirtualBox, VMWare or HyperV. Ensure that network configuration for the hypervisor is bridged or mirrored.
+These notes are specifically for Asterisk 22 and are based on my experience setting up a clean, lightweight installation for practice and testing.
 
-# Building Asterisk from Sourcecode
+**Important caveats upfront:**
+1. Always install in a normal user's home directory (e.g., `/home/user1`). Avoid WSL-mounted Windows paths like `/mnt/c/...` — they often lead to permission headaches and broken absolute paths. Also stay away from `/root/`.
+2. While you can download files graphically if you prefer, this guide assumes a headless Ubuntu Server 24.04 LTS VM (running in WSL in my case) to keep the footprint minimal and easy to spin up repeatedly.
+3. WSL has its own quirks compared to traditional hypervisors (VirtualBox, VMware, Hyper-V). Make sure your network is set to bridged/mirrored mode if you need external access.
 
-1.  Find a desired version of Asterisk from `asterisk.org/downloads` and copy the link to the file. I copied the link from the download button for the latest LTS version of asterisk.
-2.  Run `wget [URL]`, replacing `[URL]` with the copied download link. This should result in a downloaded compressed archive file (.tar.gz).
-3.  Decompress and extract the archive to the desired directory using `tar -xzvf [Archive file name] Asterisk22`. You may choose to name the folder whatever you wish instead of Asterisk22.
-4.  Follow the instructions in the readme file, either by opening README.md in a browser or your favourite text editor: `nano README.md | more`.
-    1.  Install the dependencies that you will inevitably be missing using `./contrib/scripts/install_prereq install`
-    2.  Run the configure script `./configure`
-    3.  Running `make menuselect` is basically optional for new learners. It allows for the setup of add-on modules for asterisk from a web terminal GUI menu.
-    4.  Run `make` and wait a few minutes for it to work it's magic and compile Asterisk objects.
-    5.  Run `make install` to finalize the installation to the system.
-    6.  Run `make samples` to generate template config files and scripts for use in configuring your new Asterisk instance.
+## Building Asterisk from Source
 
-# Creating the autorun / boot script:
+1. Head over to `asterisk.org/downloads`, pick your desired version (I went with the latest LTS), and copy the direct download link from the button.
 
-1.  Copy the distro-specific script from `./contrib/init.d` to `/etc/init.d/asterisk` (names the script asterisk, it is a POSIX .sh file)
-    
-2.  Variables values named `__LIKE__THIS__` are placeholders, replace them with proper values:
-    
-    1.  The asterisk daemon can be got from `type asterisk` and then placed into `DAEMON`
-    2.  `ASTVARRUNDIR=/var/run/asterisk`
-    3.  `ASTETCDIR=/etc/asterisk`
-3.  **Do not leave the startup script running as root** in a production environment.
-    
-    1.  Create a new user to write files and run the asterisk process: `useradd -d /var/lib/asterisk asterisk`
-    2.  Edit the user privileges to change ownership of required asterisk directories and subdirectories `chmod -R asterisk /var/spool/asterisk /var/lib/asterisk /var/run/asterisk`
-    3.  User creation can be verified by checking the password file `cat /etc/passwd`
-4.  The boot script calls on another script for some configuration on Asterisk startup. A sample of this specially called config script can be found in the `./contrib/init.d` directory, and should be copied according to its namesake like so: `cp ./contrib/init.d/etc_default_asterisk /etc/default/asterisk`.
-    
-5.  With our new config script in `etc`, we now edit it using any text editor such as nano or vim to uncomment the lines in the header which allow the script to be run as the user and group 'asterisk'.
-    
-6.  Set the script to autorun on system boot using `systemctl start asterisk` for modern systems, or `update-rc.d asterisk defaults` on legacy systems.
-    
-    1.  The script can be manually controlled using `/etc/init.d/asterisk start|stop|restart`
-7.  Check that the configurations done so far have been done correctly using `ps aux` or (less easily) `top`. Running `ps aux` should show that Asterisk is being run by the asterisk user and asterisk group (-U asterisk -G asterisk).
+2. Download it with:
+   ```bash
+   wget [PASTE_URL_HERE]
+   ```
+   You'll end up with a `.tar.gz` file.
+
+3. Extract it:
+   ```bash
+   tar -xzvf asterisk-22.x.x.tar.gz
+   ```
+   I renamed the folder to something simple like `Asterisk22`, but name it whatever makes sense to you.
+
+4. `cd` into the extracted folder and follow the README.md (open it in your editor or just `cat README.md | less`).
+
+   The usual sequence:
+   
+   a. Install missing dependencies the easy way:
+      ```bash
+      ./contrib/scripts/install_prereq install
+      ```
+   
+   b. Run the configure script:
+      ```bash
+      ./configure
+      ```
+   
+   c. (Optional but handy for beginners) Launch the menu to pick add-ons:
+      ```bash
+      make menuselect
+      ```
+      It's a nice curses-based GUI in the terminal.
+   
+   d. Compile everything:
+      ```bash
+      make
+      ```
+      Grab a coffee — it'll take a few minutes.
+   
+   e. Install it system-wide:
+      ```bash
+      make install
+      ```
+   
+   f. Generate sample config files:
+      ```bash
+      make samples
+      ```
+
+## Setting Up Auto-Start on Boot
+
+1. Copy the init script:
+   ```bash
+   sudo cp ./contrib/init.d/asterisk /etc/init.d/asterisk
+   ```
+
+2. Edit `/etc/init.d/asterisk` and replace the placeholder variables (the ones in `__ALL_CAPS__`):
+   - `DAEMON` → path to the asterisk binary (find it with `type asterisk`)
+   - `ASTVARRUNDIR=/var/run/asterisk`
+   - `ASTETCDIR=/etc/asterisk`
+
+3. **Security note:** Never run Asterisk as root in production!
+
+   a. Create a dedicated user:
+      ```bash
+      sudo useradd -d /var/lib/asterisk asterisk
+      ```
+   
+   b. Fix ownership on the directories Asterisk needs:
+      ```bash
+      sudo chown -R asterisk:asterisk /var/spool/asterisk /var/lib/asterisk /var/run/asterisk
+      ```
+   
+   c. Verify the user exists:
+      ```bash
+      grep asterisk /etc/passwd
+      ```
+
+4. Copy the helper config file:
+   ```bash
+   sudo cp ./contrib/init.d/etc_default_asterisk /etc/default/asterisk
+   ```
+
+5. Edit `/etc/default/asterisk` and uncomment the lines that set `AST_USER="asterisk"` and `AST_GROUP="asterisk"` so it runs as our new non-root user.
+
+6. Enable and start the service:
+   - On modern systemd systems (like Ubuntu 24.04):
+     ```bash
+     sudo systemctl enable asterisk
+     sudo systemctl start asterisk
+     ```
+   - On older SysV systems:
+     ```bash
+     sudo update-rc.d asterisk defaults
+     ```
+
+   You can always manually control it with:
+   ```bash
+   sudo /etc/init.d/asterisk start|stop|restart
+   ```
+
+7. Verify everything is running correctly:
+   ```bash
+   ps aux | grep asterisk
+   ```
+   You should see the process running as the `asterisk` user and group (look for `-U asterisk -G asterisk` in the command line).
+
+That's it! You now have a clean Asterisk 22 installation built from source, running as a non-root user and starting automatically on boot. Perfect for labbing, testing, or lightweight production use.
